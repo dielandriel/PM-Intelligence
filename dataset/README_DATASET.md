@@ -2,7 +2,7 @@
 
 Estos son los datos que usa el agente de la Pre-entrega 1. Son **100 % sintéticos**: los nombres de clientes y proyectos llevan el sufijo `SINT`, los responsables son seudónimos `PM-SINT-nn` y no hay datos de personas ni de empresas reales. Moneda única: USD.
 
-Los archivos son copias exactas de la versión aprobada (v0.1) y no deben editarse. Para comprobar que no cambiaron, compará sus SHA-256 con `SHA256SUMS.txt`, en esta misma carpeta.
+Los archivos de datos (`CLIENTES.csv`, `PROYECTOS.csv`, `MOVIMIENTOS.csv`, `PM_Intelligence_Dataset_v0.1.xlsx` y `EXPECTED_RESULTS.csv`) son copias exactas de la versión aprobada v0.1 y no deben editarse. Para comprobar que no cambiaron, compará sus SHA-256 con `SHA256SUMS.txt`, en esta misma carpeta. `DATA_DICTIONARY.md` y `BUSINESS_RULES.md` son ediciones públicas de la documentación, con el mismo contenido técnico.
 
 | Archivo | Contenido |
 |---|---|
@@ -14,7 +14,7 @@ Los archivos son copias exactas de la versión aprobada (v0.1) y no deben editar
 | `DATA_DICTIONARY.md` | Modelo de datos, columnas y formatos |
 | `BUSINESS_RULES.md` | Reglas financieras BR-01 a BR-16 y reglas de integridad |
 
-En `BUSINESS_RULES.md`, la sección 3 figura como "pendiente de validación". Esas convenciones quedaron aprobadas después por la decisión DEC-011:
+En `BUSINESS_RULES.md`, la sección 3 figura como "pendiente de validación". Esas convenciones quedaron aprobadas después:
 
 - El desvío de margen se expresa en puntos porcentuales (margen real − margen objetivo).
 - Las finanzas se consolidan por cliente.
@@ -50,7 +50,7 @@ El XLSX ya trae el tipo de cada celda, así que la conversión no depende de la 
 
 | Columnas | Formato en Sheets |
 |---|---|
-| `IdCliente`, `IdProy`, `IdMovimiento` (y las columnas que los referencian) | **Formato → Número → Texto sin formato** (endurecimiento recomendado, hallazgo H-020) |
+| `IdCliente`, `IdProy`, `IdMovimiento` (y las columnas que los referencian) | **Formato → Número → Texto sin formato** (endurecimiento recomendado) |
 | `Cliente`, `Industria`, `Pais`, `Estado`, `Proyecto`, `Responsable`, `CentroCosto`, `TipoMov`, `Concepto`, `Moneda` | Texto (automático) |
 | `Fecha`, `Fimp` | Fecha, con formato personalizado `yyyy-mm-dd` |
 | `Monto` | Número `0.00`: dos decimales, con signo. Los gastos son negativos |

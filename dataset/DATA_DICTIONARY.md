@@ -2,12 +2,11 @@
 
 | Campo | Valor |
 |---|---|
-| Tarea | U01-T001 |
-| Decisiones | DEC-008 (PM Intelligence como proyecto integrador) · DEC-009 (datos sintéticos basados en la estructura de PROYECTOS 38) · DEC-010 (modelo relacional CLIENTES, PROYECTOS, MOVIMIENTOS para Google Sheets) |
-| Versión del dataset | v0.1 (datos sin cambios en U01-T001-R01) |
-| Versión del documento | v0.2 — revisión U01-T001-R01 (H-016, H-019) |
-| Generador | `GENERATE_DATASET.py` v0.2 (semilla fija 20261128) · dependencias en `requirements.txt` |
-| Estado | IMPLEMENTADO — pendiente de auditoría GPT y validación del Product Owner |
+| Origen | Datos 100 % sintéticos generados con un modelo relacional de gestión de proyectos (CLIENTES → PROYECTOS → MOVIMIENTOS). No contienen información real |
+| Versión del dataset | v0.1 |
+| Versión del documento | v0.2 (edición pública) |
+| Generación | Script determinístico con semilla fija (no incluido en este repositorio) |
+| Estado | Aprobado |
 
 Todos los datos son **ficticios**. Los nombres de clientes y proyectos terminan en ` SINT` y los responsables son seudónimos `PM-SINT-nn`.
 
@@ -78,7 +77,7 @@ Seis períodos mensuales, identificados como `AAAA-MM` y derivados de `Fimp`: 20
 
 ## 5.1 Clasificaciones temporales derivadas (no son columnas del modelo)
 
-Se calculan a partir de `Fecha`, `Fimp` y un parámetro externo; no se agregan al modelo DEC-010.
+Se calculan a partir de `Fecha`, `Fimp` y un parámetro externo; no se agregan al modelo relacional.
 
 | Clasificación | Cálculo | Valores |
 |---|---|---|
@@ -87,12 +86,12 @@ Se calculan a partir de `Fecha`, `Fimp` y un parámetro externo; no se agregan a
 
 | Parámetro | Valor | Uso |
 |---|---|---|
-| Fecha de corte del análisis (`FECHA_CORTE_ANALISIS`) | 2026-08-31 (simulada) | Solo pruebas H-016; no filtra datos |
+| Fecha de corte del análisis (`FECHA_CORTE_ANALISIS`) | 2026-08-31 (simulada) | Solo para pruebas de clasificación temporal; no filtra datos |
 | Límite de registro (`FECHA_MAX_REGISTRO`) | 2026-11-20 | Validación de rango de `Fecha` |
 
 Reglas completas en `BUSINESS_RULES.md` §3.1.
 
-## 6. Archivo de resultados esperados (`04_TESTING_QA/UNIDAD_01/EXPECTED_RESULTS.csv`)
+## 6. Archivo de resultados esperados (`EXPECTED_RESULTS.csv`)
 
 | Campo | Tipo | Significado |
 |---|---|---|
@@ -117,6 +116,6 @@ Reglas completas en `BUSINESS_RULES.md` §3.1.
 | Fechas | Texto ISO 8601 `AAAA-MM-DD` |
 | Excel | `PM_Intelligence_Dataset_v0.1.xlsx`: hojas `CLIENTES`, `PROYECTOS`, `MOVIMIENTOS`; fechas como fecha (`yyyy-mm-dd`), Monto numérico (`0.00`), sin fórmulas |
 
-**Reproducibilidad (H-019):** los CSV son reproducibles byte a byte en los entornos probados. El XLSX es reproducible en **contenido** (hojas, encabezados, valores y formatos; huella SHA-256 `26685c511af2f8caeeb281987788b96b594f3c1fec49dc777f71654c799b6280`) en todos los entornos probados, y en **binario** solo en un entorno equivalente al de referencia (misma versión de openpyxl, misma presencia y versión de lxml, misma implementación de deflate). Ver `DATASET_TEST_REPORT.md` §6.1.
+**Reproducibilidad:** los CSV son reproducibles byte a byte en los entornos probados. El XLSX es reproducible en **contenido** (hojas, encabezados, valores y formatos; huella SHA-256 `26685c511af2f8caeeb281987788b96b594f3c1fec49dc777f71654c799b6280`) en todos los entornos probados, y en **binario** solo en un entorno equivalente al de referencia (misma versión de openpyxl, misma presencia y versión de lxml, misma implementación de deflate).
 
-**Importación a Google Sheets:** con configuración regional que use coma decimal (p. ej. Argentina), los importes con punto pueden interpretarse como texto. Importar con configuración regional *Estados Unidos* o desactivar la conversión automática y convertir luego. Ver riesgos en el informe de pruebas.
+**Importación a Google Sheets:** con configuración regional que use coma decimal (p. ej. Argentina), los importes con punto pueden interpretarse como texto. Importar con configuración regional *Estados Unidos* o desactivar la conversión automática y convertir luego.

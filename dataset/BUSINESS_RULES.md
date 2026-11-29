@@ -2,12 +2,10 @@
 
 | Campo | Valor |
 |---|---|
-| Tarea | U01-T001 |
-| Decisiones | DEC-008 · DEC-009 · DEC-010 |
-| Versión | v0.2 — revisión U01-T001-R01 (H-016) · datos sin cambios (v0.1) |
-| Estado | IMPLEMENTADO — pendiente de auditoría GPT y validación del Product Owner |
+| Versión | v0.2 (edición pública) · datos v0.1 |
+| Estado | Aprobado |
 
-## 1. Reglas financieras aprobadas (U01-T001 §7)
+## 1. Reglas financieras aprobadas
 
 | ID | Regla | Implementación de referencia |
 |---|---|---|
@@ -45,15 +43,15 @@ Margen consolidado sobre totales: **25.6008 %**. Promedio simple de los 9 márge
 | ID | Supuesto | Motivo |
 |---|---|---|
 | S-01 | Un ajuste contable se identifica por el prefijo `AJUSTE:` en `Concepto` | El modelo aprobado no tiene un campo de clase de movimiento y no puede modificarse sin autorización |
-| S-02 | ~~Imputación futura = Fimp en un mes posterior al de Fecha~~ — **REEMPLAZADO en U01-T001-R01 (H-016)** por las reglas BR-12 a BR-16 | Corrección de auditoría GPT: esa situación es una imputación *diferida*, no *futura* |
+| S-02 | ~~Imputación futura = Fimp en un mes posterior al de Fecha~~ — **REEMPLAZADO en la revisión v0.2** por las reglas BR-12 a BR-16 | Corrección de revisión: esa situación es una imputación *diferida*, no *futura* |
 | S-03 | Períodos 2026-05 a 2026-10 (meses cerrados respecto de la fecha de generación) | Evitar movimientos con fechas posteriores a la fecha de trabajo |
 | S-04 | `MargenObjetivoPct` se expresa en escala 0–100, coherente con `MargenBrutoPct = … × 100` | Comparación directa sin conversión |
 | S-05 | `Pais` en ISO 3166-1 alfa-2 | Identificador estándar, sin caracteres especiales |
 | S-06 | Responsables como seudónimos `PM-SINT-nn` | Restricción de no usar personas reales |
 | S-07 | Proyecto-período sin movimientos: Ventas = Gastos = Resultado = 0 y margen nulo; se distingue de un proyecto o período **inexistente**, que debe informarse como no encontrado | Tratamiento explícito de nulos y consultas inválidas |
-| S-08 | La estructura de PROYECTOS 38 (DEC-009) se tomó a través del modelo aprobado en DEC-010; no se dispuso del archivo original | No se proporcionó el archivo y no debía usarse información real |
+| S-08 | La estructura se tomó del modelo relacional aprobado; no se usó ningún archivo de origen real | No se proporcionó el archivo y no debía usarse información real |
 
-## 3.1 Reglas temporales (U01-T001-R01 · H-016)
+## 3.1 Reglas temporales (revisión v0.2)
 
 | ID | Regla | Definición | Prueba |
 |---|---|---|---|
@@ -81,7 +79,7 @@ Se usa solo en `EXPECTED_RESULTS.csv` para verificar la cobertura de escenarios,
 | `BAJO_OBJETIVO` | MargenBrutoPct < MargenObjetivoPct |
 | `EN_O_SOBRE_OBJETIVO` | MargenBrutoPct ≥ MargenObjetivoPct |
 
-Su adopción como regla del agente requiere aprobación de GPT y del Product Owner.
+Su adopción como regla del agente requiere una aprobación expresa.
 
 ## 5. Diseño de escenarios
 
@@ -102,5 +100,5 @@ Su adopción como regla del agente requiere aprobación de GPT y del Product Own
 
 | Versión | Revisión | Cambio |
 |---|---|---|
-| v0.1 | U01-T001 | Versión inicial |
-| v0.2 | U01-T001-R01 | H-016: reglas BR-12 a BR-16 (diferida, retroactiva, futura con corte simulado 2026-08-31); S-02 reemplazado; aclaración de DI-04 |
+| v0.1 | Inicial | Versión inicial |
+| v0.2 | Revisión | Reglas BR-12 a BR-16 (diferida, retroactiva, futura con corte simulado 2026-08-31); S-02 reemplazado; aclaración de DI-04 |
