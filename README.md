@@ -12,7 +12,7 @@ PM Intelligence es un asistente de Project & Account Management para proyectos d
 | `subworkflows/PMI_consultar_proyectos.json` | Subworkflow determinístico invocado como herramienta `consultar_proyectos` |
 | `subworkflows/PMI_consultar_finanzas.json` | Subworkflow determinístico invocado como herramienta `consultar_finanzas` |
 | `evidencias/PE1_EVIDENCIA_WORKFLOW_OK.png` | Ejecución manual exitosa del workflow principal (recorrido en verde). En esa consulta, el agente usó `consultar_clientes` y `consultar_finanzas`; `consultar_proyectos` no se necesitó y figura en gris |
-| `evidencias/PE1_EVIDENCIA_ARQUITECTURA.png` | Nota descriptiva de la arquitectura en el lienzo. La nota dice "System Prompt v0.2"; el prompt cargado es el v0.2.1 (observación H-048) |
+| `evidencias/PE1_EVIDENCIA_ARQUITECTURA.png` | Nota descriptiva de la arquitectura en el lienzo. La captura es anterior a la versión actual: la nota decía "System Prompt v0.2" y hoy dice "System Prompt v0.2.2" |
 | `dataset/` | Datos sintéticos v0.1 (CSV y XLSX), resultados esperados, diccionario de datos, reglas de negocio y `README_DATASET.md` con las instrucciones para crear la planilla en Google Sheets |
 
 ## Arquitectura
@@ -43,7 +43,7 @@ Agente PM Intelligence (AI Agent · Tools Agent · máx. 5 iteraciones · System
 | Trigger | `Chat del usuario` (Chat Trigger) |
 | AI Agent en modo Tools Agent con Chat Model nativo | `Agente PM Intelligence` (AI Agent v3.1, que siempre opera como Tools Agent) + `Google Gemini Flash` (Google Gemini Chat Model) |
 | Iteraciones máximas entre 5 y 10 | `maxIterations = 5` |
-| System Prompt modular Rol → Ámbito → Objetivo → Reglas y Escalamiento, con prohibiciones explícitas y sin lenguaje inclusivo | Módulos 01 IDENTITY, 03 BUSINESS_CONTEXT, 02 OBJECTIVES y 07 GUARDRAILS, más 04 TOOLS, 05 BUSINESS_RULES, 06 EXECUTION_PROTOCOL y 08 OUTPUT_FORMAT |
+| System Prompt modular Rol → Ámbito → Objetivo → Reglas y Escalamiento, con prohibiciones explícitas y sin lenguaje inclusivo | System Prompt v0.2.2 en el orden de la consigna: 01 IDENTITY (Rol), 02 BUSINESS_CONTEXT (Ámbito), 03 OBJECTIVES (Objetivo) y 07 GUARDRAILS (Reglas y escalamiento), más 04 TOOLS, 05 BUSINESS_RULES, 06 EXECUTION_PROTOCOL y 08 OUTPUT_FORMAT |
 | Herramienta nativa conectada lateralmente al agente, con Description de negocio extensa | `consultar_clientes` (Google Sheets) en la conexión *Tool* del agente |
 | Nodo final de Gmail o Slack con el log | `Gmail · Log de observabilidad` |
 | Prueba manual antes de exportar | Ver `evidencias/PE1_EVIDENCIA_WORKFLOW_OK.png` |
@@ -75,4 +75,6 @@ El agente usa dos herramientas implementadas como subworkflows. Sus definiciones
 
 ## Estado de la portabilidad
 
-Las copias públicas se validaron de forma **estática** contra las exportaciones originales: mismos nodos, tipos, versiones, conexiones y parámetros, salvo los valores sanitizados. **La importación integral en una instancia limpia no se ejecutó**, porque no hay una instancia de pruebas separada y autorizada. Los pasos de importación de este README no están comprobados de punta a punta.
+- **Importación comprobada:** `checkpoint1_diego_landriel.json` se importó con la función nativa *Import from File* de n8n en un workflow nuevo y se abrió **sin errores**. El lienzo, los 10 nodos, sus tipos y versiones, las conexiones y los parámetros quedaron idénticos al archivo, incluidos el System Prompt v0.2.2 y `maxIterations = 5`.
+- **Al importar:** n8n puede asignar automáticamente credenciales existentes del mismo tipo, y las demás quedan pendientes. Los marcadores `ID_DE_TU_SPREADSHEET`, `SELECCIONAR_SUBWORKFLOW_*` y `TU_CORREO@ejemplo.com` deben reemplazarse según la sección *Importación y configuración*.
+- **No comprobado:** la importación se hizo en la instancia del proyecto, no en otra cuenta de n8n, y el workflow importado no se ejecutó. La ejecución integral en otra instancia requiere credenciales y una planilla propias.
