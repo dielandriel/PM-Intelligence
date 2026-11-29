@@ -1,0 +1,276 @@
+{
+  "name": "PMI · consultar_finanzas (subworkflow)",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "agrupar_por"
+            },
+            {
+              "name": "id_proy"
+            },
+            {
+              "name": "id_cliente"
+            },
+            {
+              "name": "periodo_desde"
+            },
+            {
+              "name": "periodo_hasta"
+            },
+            {
+              "name": "fecha_conocimiento"
+            },
+            {
+              "name": "fecha_corte_imputacion"
+            },
+            {
+              "name": "incluir_clasificacion_temporal",
+              "type": "boolean"
+            },
+            {
+              "name": "incluir_detalle_movimientos",
+              "type": "boolean"
+            },
+            {
+              "name": "solo_ajustes",
+              "type": "boolean"
+            },
+            {
+              "name": "id_movimiento"
+            }
+          ]
+        }
+      },
+      "id": "0128092f-131a-408e-a21c-8241d2d7441d",
+      "name": "Entrada consultar_finanzas",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_DE_TU_SPREADSHEET",
+          "cachedResultName": "PM Intelligence - Database"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1576567248",
+          "cachedResultName": "CLIENTES"
+        },
+        "options": {
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      },
+      "id": "5d3b3948-8e0e-4bfa-b7e4-d3e5c23b4e37",
+      "name": "Leer CLIENTES",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        256,
+        304
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleApi": {
+          "name": "Google Sheets (cuenta de servicio, solo lectura)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_DE_TU_SPREADSHEET",
+          "cachedResultName": "PM Intelligence - Database"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "2082464796",
+          "cachedResultName": "PROYECTOS"
+        },
+        "options": {
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      },
+      "id": "7f8edb1d-72d9-4293-bfe8-467e39a1688b",
+      "name": "Leer PROYECTOS",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        528,
+        304
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleApi": {
+          "name": "Google Sheets (cuenta de servicio, solo lectura)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_DE_TU_SPREADSHEET",
+          "cachedResultName": "PM Intelligence - Database"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "362370995",
+          "cachedResultName": "MOVIMIENTOS"
+        },
+        "options": {
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      },
+      "id": "ef0c5adf-e861-4939-a1dc-23e788a2f371",
+      "name": "Leer MOVIMIENTOS",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        784,
+        304
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleApi": {
+          "name": "Google Sheets (cuenta de servicio, solo lectura)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// PM Intelligence · consultar_finanzas · lógica determinística (BR-01 a BR-16, DEC-011)\n// Aritmética en centavos (BigInt): sin coma flotante en importes (BR-10).\nfunction calcularFinanzas(input, clientesRaw, proyectosRaw, movimientosRaw, consultadoEn) {\n  const NIVELES = ['PROYECTO_PERIODO', 'PROYECTO_TOTAL', 'CLIENTE_TOTAL', 'PERIODO_TOTAL', 'CONSOLIDADO'];\n  const mensajes = [];\n  const vacio = (v) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');\n  const txt = (v) => (vacio(v) ? null : String(v).trim());\n  const bool = (v) => v === true || (typeof v === 'string' && v.trim().toLowerCase() === 'true');\n  const errorRespuesta = (estado, codigo, detalle, params) => ({\n    estado, parametros_aplicados: params || {}, total_registros: 0, resultados: [],\n    mensajes: [{ codigo, detalle: String(detalle).slice(0, 500) }], moneda: 'USD',\n  });\n\n  // --- Normalización de la fuente -------------------------------------------------\n  const fechaISO = (v) => {\n    if (typeof v === 'number') { // número de serie de Sheets\n      const ms = Math.round((v - 25569) * 86400000);\n      return new Date(ms).toISOString().slice(0, 10);\n    }\n    const s = String(v || '').trim();\n    return /^\\d{4}-\\d{2}-\\d{2}$/.test(s) ? s : null;\n  };\n  const centavos = (v) => {\n    const s = (typeof v === 'number') ? v.toFixed(2) : String(v || '').trim().replace(',', '.');\n    if (!/^-?\\d+(\\.\\d{1,2})?$/.test(s)) return null;\n    const neg = s.startsWith('-');\n    const [ent, dec = ''] = s.replace('-', '').split('.');\n    const c = BigInt(ent) * 100n + BigInt((dec + '00').slice(0, 2));\n    return neg ? -c : c;\n  };\n  const fmtImporte = (c) => {\n    const neg = c < 0n; const a = neg ? -c : c;\n    return (neg ? '-' : '') + (a / 100n).toString() + '.' + (a % 100n).toString().padStart(2, '0');\n  };\n  // Margen = R / V × 100 con 4 decimales, ROUND_HALF_UP (igual que el generador del dataset)\n  const margen = (r, v) => {\n    if (v <= 0n) return null;\n    const num = r * 1000000n; const neg = num < 0n; const a = neg ? -num : num;\n    let q = a / v; if ((a % v) * 2n >= v) q += 1n;\n    const s = (q / 10000n).toString() + '.' + (q % 10000n).toString().padStart(4, '0');\n    return (neg && q !== 0n ? '-' : '') + s;\n  };\n  // Formato es-AR para transcripción literal por el agente (mitigación H-025): 479109.72 -> 479.109,72\n  const dec = (t) => { const neg = t.startsWith('-'); const [e, d] = t.replace('-', '').split('.'); return (neg ? '-' : '') + e.replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.') + (d ? ',' + d : ''); };\n  const usd = (t) => 'USD ' + dec(t);\n  const desvio = (m, obj) => {\n    if (m === null || obj === null || obj === undefined) return null;\n    const neg = m.startsWith('-'); const [e, d] = m.replace('-', '').split('.');\n    let x = (BigInt(e) * 10000n + BigInt(d)) * (neg ? -1n : 1n) - BigInt(Math.round(Number(obj) * 10000));\n    const n = x < 0n; if (n) x = -x;\n    return (n ? '-' : '') + (x / 10000n).toString() + '.' + (x % 10000n).toString().padStart(4, '0');\n  };\n\n  const clientes = clientesRaw.filter((c) => c && c.IdCliente).map((c) => ({ ...c, IdCliente: String(c.IdCliente).trim() }));\n  const proyectos = proyectosRaw.filter((p) => p && p.IdProy).map((p) => ({ ...p, IdProy: String(p.IdProy).trim(), IdCliente: String(p.IdCliente).trim() }));\n  const movs = [];\n  for (const m of movimientosRaw) {\n    if (!m || !m.IdMovimiento) continue;\n    const fecha = fechaISO(m.Fecha); const fimp = fechaISO(m.Fimp); const monto = centavos(m.Monto);\n    if (!fecha || !fimp || monto === null || !['VTA', 'GTO'].includes(String(m.TipoMov).trim())) {\n      return errorRespuesta('ERROR_HERRAMIENTA', 'RESPUESTA_FUENTE_INVALIDA', `Registro de MOVIMIENTOS con formato inesperado: ${m.IdMovimiento}`);\n    }\n    movs.push({\n      IdMovimiento: String(m.IdMovimiento).trim(), IdProy: String(m.IdProy).trim(), CentroCosto: String(m.CentroCosto).trim(),\n      Fecha: fecha, Fimp: fimp, Periodo: fimp.slice(0, 7), TipoMov: String(m.TipoMov).trim(), Concepto: String(m.Concepto),\n      MontoC: monto, Moneda: String(m.Moneda || 'USD').trim(), EsAjuste: String(m.Concepto).startsWith('AJUSTE:'),\n    });\n  }\n  if (!clientes.length || !proyectos.length || !movs.length) {\n    return errorRespuesta('ERROR_HERRAMIENTA', 'RESPUESTA_FUENTE_INVALIDA', 'La fuente no devolvió datos en una o más hojas.');\n  }\n  const periodosDisp = [...new Set(movs.map((m) => m.Periodo))].sort();\n\n  // --- Validación de parámetros (x-validaciones-semanticas) ----------------------\n  const p = {\n    agrupar_por: txt(input.agrupar_por), id_proy: txt(input.id_proy), id_cliente: txt(input.id_cliente),\n    periodo_desde: txt(input.periodo_desde), periodo_hasta: txt(input.periodo_hasta),\n    fecha_conocimiento: txt(input.fecha_conocimiento), fecha_corte_imputacion: txt(input.fecha_corte_imputacion),\n    incluir_clasificacion_temporal: bool(input.incluir_clasificacion_temporal),\n    incluir_detalle_movimientos: bool(input.incluir_detalle_movimientos),\n    solo_ajustes: bool(input.solo_ajustes), id_movimiento: txt(input.id_movimiento),\n  };\n  if (p.agrupar_por) p.agrupar_por = p.agrupar_por.toUpperCase();\n  const eco = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== null && v !== false));\n  const inval = (codigo, detalle) => errorRespuesta('ERROR_VALIDACION', codigo, detalle, eco);\n\n  if (!p.agrupar_por) return inval('PARAMETROS_INSUFICIENTES', 'agrupar_por es obligatorio.');\n  if (!NIVELES.includes(p.agrupar_por)) return inval('PARAMETRO_INVALIDO', `agrupar_por debe ser uno de: ${NIVELES.join(', ')}.`);\n  const pats = { id_proy: /^PRY-\\d{3}$/, id_cliente: /^CLI-\\d{3}$/, periodo_desde: /^\\d{4}-(0[1-9]|1[0-2])$/, periodo_hasta: /^\\d{4}-(0[1-9]|1[0-2])$/,\n    fecha_conocimiento: /^\\d{4}-\\d{2}-\\d{2}$/, fecha_corte_imputacion: /^\\d{4}-\\d{2}-\\d{2}$/, id_movimiento: /^MOV-\\d{4}$/ };\n  for (const [k, re] of Object.entries(pats)) {\n    if (p[k] !== null && !re.test(p[k])) {\n      return inval(k.startsWith('periodo') ? 'PERIODO_INVALIDO' : 'PARAMETRO_INVALIDO', `Formato inválido en ${k}: ${p[k]}`);\n    }\n  }\n  if (p.agrupar_por === 'CONSOLIDADO' && (p.id_proy || p.id_cliente)) return inval('PARAMETROS_INCOMPATIBLES', 'CONSOLIDADO no admite id_proy ni id_cliente.');\n  if ((p.solo_ajustes || p.id_movimiento) && !p.incluir_detalle_movimientos) return inval('PARAMETROS_INCOMPATIBLES', 'solo_ajustes e id_movimiento requieren incluir_detalle_movimientos = true.');\n  if (p.periodo_desde && p.periodo_hasta && p.periodo_desde > p.periodo_hasta) return inval('RANGO_PERIODOS_INVALIDO', 'periodo_desde es posterior a periodo_hasta.');\n  for (const k of ['periodo_desde', 'periodo_hasta']) {\n    if (p[k] && !periodosDisp.includes(p[k])) return inval('PERIODO_NO_ENCONTRADO', `${k} ${p[k]} fuera de los períodos disponibles: ${periodosDisp.join(', ')}.`);\n  }\n  const proy = p.id_proy ? proyectos.find((x) => x.IdProy === p.id_proy) : null;\n  if (p.id_proy && !proy) return inval('PROYECTO_NO_ENCONTRADO', `No existe el proyecto ${p.id_proy}.`);\n  if (p.id_cliente && !clientes.some((c) => c.IdCliente === p.id_cliente)) return inval('CLIENTE_NO_ENCONTRADO', `No existe el cliente ${p.id_cliente}.`);\n  if (proy && p.id_cliente && proy.IdCliente !== p.id_cliente) return inval('PARAMETROS_INCOMPATIBLES', `El proyecto ${p.id_proy} no pertenece al cliente ${p.id_cliente}.`);\n  if (p.id_movimiento && !movs.some((m) => m.IdMovimiento === p.id_movimiento)) return inval('MOVIMIENTO_NO_ENCONTRADO', `No existe el movimiento ${p.id_movimiento}.`);\n\n  // --- Alcance ----------------------------------------------------------------------\n  const desde = p.periodo_desde || periodosDisp[0];\n  const hasta = p.periodo_hasta || periodosDisp[periodosDisp.length - 1];\n  const periodos = periodosDisp.filter((x) => x >= desde && x <= hasta);\n  const proyAlcance = proyectos.filter((x) => (!p.id_proy || x.IdProy === p.id_proy) && (!p.id_cliente || x.IdCliente === p.id_cliente))\n    .sort((a, b) => (a.IdProy < b.IdProy ? -1 : 1));\n  const idsAlcance = new Set(proyAlcance.map((x) => x.IdProy));\n  const movAlcance = movs.filter((m) => idsAlcance.has(m.IdProy) && m.Periodo >= desde && m.Periodo <= hasta\n    && (!p.fecha_conocimiento || m.Fecha <= p.fecha_conocimiento));\n  const clienteDe = Object.fromEntries(proyectos.map((x) => [x.IdProy, x.IdCliente]));\n\n  const relacion = (m) => (m.Fimp.slice(0, 7) > m.Fecha.slice(0, 7) ? 'DIFERIDA' : (m.Fimp.slice(0, 7) < m.Fecha.slice(0, 7) ? 'RETROACTIVA' : 'MISMO_PERIODO'));\n  const fila = (nivel, idCliente, idProy, periodo, lista, objetivo) => {\n    let v = 0n; let g = 0n; let ajN = 0; let ajV = 0n; let ajG = 0n;\n    const ct = { mismo_periodo: 0, diferidas: 0, retroactivas: 0, futuras: p.fecha_corte_imputacion ? 0 : null };\n    for (const m of lista) {\n      if (m.TipoMov === 'VTA') v += m.MontoC; else g += m.MontoC;\n      if (m.EsAjuste) { ajN += 1; if (m.TipoMov === 'VTA') ajV += m.MontoC; else ajG += m.MontoC; }\n      const r = relacion(m);\n      if (r === 'DIFERIDA') ct.diferidas += 1; else if (r === 'RETROACTIVA') ct.retroactivas += 1; else ct.mismo_periodo += 1;\n      if (p.fecha_corte_imputacion && m.Fimp > p.fecha_corte_imputacion) ct.futuras += 1;\n    }\n    const gn = -g; const res = v - gn; const mg = margen(res, v);\n    const out = {\n      nivel, IdCliente: idCliente, IdProy: idProy, Periodo: periodo, CantMovimientos: lista.length,\n      Ventas: fmtImporte(v), GastosNetos: fmtImporte(gn), ResultadoBruto: fmtImporte(res), MargenBrutoPct: mg,\n      MargenObjetivoPct: objetivo === undefined ? null : objetivo,\n      DesvioMargenPp: objetivo === undefined ? null : desvio(mg, objetivo),\n      Ajustes: { cantidad: ajN, importe_vta: fmtImporte(ajV), importe_gto: fmtImporte(ajG) },\n    };\n    out.Texto = {\n      Ventas: usd(out.Ventas), GastosNetos: usd(out.GastosNetos), ResultadoBruto: usd(out.ResultadoBruto),\n      MargenBrutoPct: out.MargenBrutoPct === null ? 'no calculable' : dec(out.MargenBrutoPct) + ' %',\n      MargenObjetivoPct: out.MargenObjetivoPct === null ? null : dec(String(out.MargenObjetivoPct)) + ' %',\n      DesvioMargenPp: out.DesvioMargenPp === null ? 'no calculable' : dec(out.DesvioMargenPp) + ' p. p.',\n    };\n    if (p.incluir_clasificacion_temporal) out.ClasificacionTemporal = ct;\n    return out;\n  };\n  const objetivoDe = (x) => (vacio(x.MargenObjetivoPct) ? null : Number(x.MargenObjetivoPct));\n  const resultados = [];\n  const todosCli = p.id_cliente || (proy ? proy.IdCliente : 'TODOS');\n  const todosProy = p.id_proy || 'TODOS';\n\n  if (p.agrupar_por === 'PROYECTO_PERIODO') {\n    for (const x of proyAlcance) for (const per of periodos) {\n      resultados.push(fila('PROYECTO_PERIODO', x.IdCliente, x.IdProy, per, movAlcance.filter((m) => m.IdProy === x.IdProy && m.Periodo === per), objetivoDe(x)));\n    }\n  } else if (p.agrupar_por === 'PROYECTO_TOTAL') {\n    for (const x of proyAlcance) resultados.push(fila('PROYECTO_TOTAL', x.IdCliente, x.IdProy, 'TODOS', movAlcance.filter((m) => m.IdProy === x.IdProy), objetivoDe(x)));\n  } else if (p.agrupar_por === 'CLIENTE_TOTAL') {\n    const clis = [...new Set(proyAlcance.map((x) => x.IdCliente))].sort();\n    for (const c of clis) resultados.push(fila('CLIENTE_TOTAL', c, todosProy, 'TODOS', movAlcance.filter((m) => clienteDe[m.IdProy] === c)));\n  } else if (p.agrupar_por === 'PERIODO_TOTAL') {\n    for (const per of periodos) resultados.push(fila('PERIODO_TOTAL', todosCli, todosProy, per, movAlcance.filter((m) => m.Periodo === per)));\n  } else {\n    resultados.push(fila('CONSOLIDADO', 'TODOS', 'TODOS', 'TODOS', movAlcance));\n  }\n\n  const sinMov = resultados.filter((r) => r.CantMovimientos === 0);\n  if (sinMov.length) mensajes.push({ codigo: 'SIN_MOVIMIENTOS_EN_PERIODO', detalle: `${sinMov.length} fila(s) sin movimientos en el rango: valores en cero y margen nulo (no es un error).` });\n  const nulos = resultados.filter((r) => r.CantMovimientos > 0 && r.MargenBrutoPct === null);\n  if (nulos.length) mensajes.push({ codigo: 'VENTAS_NO_POSITIVAS_MARGEN_NULO', detalle: `${nulos.length} fila(s) con Ventas ≤ 0: margen nulo (BR-05). Filas: ${nulos.map((r) => `${r.IdProy}/${r.Periodo}`).join(', ')}`.slice(0, 500) });\n\n  const respuesta = {\n    estado: resultados.length ? 'OK' : 'SIN_RESULTADOS',\n    parametros_aplicados: { ...eco, periodo_desde: desde, periodo_hasta: hasta },\n    total_registros: resultados.length, resultados, mensajes, moneda: 'USD',\n    fuente: { sistema: 'Google Sheets', documento: 'PM Intelligence - Database', hojas: ['CLIENTES', 'PROYECTOS', 'MOVIMIENTOS'],\n      version_dataset: 'v0.1', consultado_en: consultadoEn, periodos_disponibles: periodosDisp },\n  };\n  if (p.incluir_detalle_movimientos) {\n    let det = movAlcance.filter((m) => (!p.solo_ajustes || m.EsAjuste) && (!p.id_movimiento || m.IdMovimiento === p.id_movimiento))\n      .sort((a, b) => (a.IdMovimiento < b.IdMovimiento ? -1 : 1));\n    if (det.length > 50) { mensajes.push({ codigo: 'DETALLE_TRUNCADO', detalle: `Se devuelven 50 de ${det.length} movimientos; los agregados incluyen todos.` }); det = det.slice(0, 50); }\n    respuesta.movimientos = det.map((m) => ({\n      IdMovimiento: m.IdMovimiento, IdProy: m.IdProy, CentroCosto: m.CentroCosto, Fecha: m.Fecha, Fimp: m.Fimp, Periodo: m.Periodo,\n      TipoMov: m.TipoMov, Concepto: m.Concepto, Monto: fmtImporte(m.MontoC), MontoTexto: usd(fmtImporte(m.MontoC)), Moneda: m.Moneda, EsAjuste: m.EsAjuste,\n      RelacionFechaFimp: relacion(m), EsFutura: p.fecha_corte_imputacion ? m.Fimp > p.fecha_corte_imputacion : null,\n    }));\n  }\n  return respuesta;\n}\n\n// --- Envoltura n8n -------------------------------------------------------------\nlet respuesta;\ntry {\n  const leer = (n) => $(n).all().map((i) => i.json);\n  const errorFuente = ['Leer CLIENTES', 'Leer PROYECTOS', 'Leer MOVIMIENTOS'].find((n) => leer(n).some((r) => r && r.error));\n  if (errorFuente) {\n    respuesta = { estado: 'ERROR_HERRAMIENTA', parametros_aplicados: {}, total_registros: 0, resultados: [], moneda: 'USD',\n      mensajes: [{ codigo: 'FUENTE_NO_DISPONIBLE', detalle: `No se pudo leer Google Sheets (${errorFuente}).` }] };\n  } else {\n    respuesta = calcularFinanzas($('Entrada consultar_finanzas').first().json, leer('Leer CLIENTES'), leer('Leer PROYECTOS'),\n      leer('Leer MOVIMIENTOS'), $now.setZone('America/Argentina/Buenos_Aires').toISO());\n  }\n} catch (e) {\n  respuesta = { estado: 'ERROR_HERRAMIENTA', parametros_aplicados: {}, total_registros: 0, resultados: [], moneda: 'USD',\n    mensajes: [{ codigo: 'ERROR_INTERNO', detalle: String(e.message || e).slice(0, 500) }] };\n}\nreturn [{ json: respuesta }];\n"
+      },
+      "id": "35b3dd9d-cd3f-472e-acec-4583a6ece72b",
+      "name": "Calcular finanzas (determinístico)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## consultar_finanzas (PM Intelligence · U01)\nSubworkflow de solo lectura invocado por el AI Agent mediante Call n8n Workflow Tool.\nLee CLIENTES, PROYECTOS y MOVIMIENTOS y calcula Ventas, Gastos netos, Resultado bruto, Margen bruto % y desvío (BR-01 a BR-16, DEC-011) con aritmética en centavos. El LLM no calcula importes.",
+        "height": 224,
+        "width": 944,
+        "color": 4
+      },
+      "id": "fb87cc6b-d49b-4ed2-a928-50c429b4ae94",
+      "name": "Sticky Note 019ede16",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        224,
+        208
+      ]
+    }
+  ],
+  "connections": {
+    "Entrada consultar_finanzas": {
+      "main": [
+        [
+          {
+            "node": "Leer CLIENTES",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer CLIENTES": {
+      "main": [
+        [
+          {
+            "node": "Leer PROYECTOS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer PROYECTOS": {
+      "main": [
+        [
+          {
+            "node": "Leer MOVIMIENTOS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer MOVIMIENTOS": {
+      "main": [
+        [
+          {
+            "node": "Calcular finanzas (determinístico)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "America/Argentina/Buenos_Aires",
+    "availableInMCP": true
+  },
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "nodeGroups": [],
+  "pinData": {}
+}

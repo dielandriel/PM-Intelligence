@@ -1,0 +1,203 @@
+{
+  "name": "PMI · consultar_proyectos (subworkflow)",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "id_proy"
+            },
+            {
+              "name": "id_cliente"
+            },
+            {
+              "name": "nombre_contiene"
+            },
+            {
+              "name": "estado"
+            },
+            {
+              "name": "responsable"
+            },
+            {
+              "name": "pais"
+            }
+          ]
+        }
+      },
+      "id": "66fed574-47e3-425b-98f3-1e7ca49ba80d",
+      "name": "Entrada consultar_proyectos",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_DE_TU_SPREADSHEET",
+          "cachedResultName": "PM Intelligence - Database"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1576567248",
+          "cachedResultName": "CLIENTES"
+        },
+        "options": {
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      },
+      "id": "7690c5b7-2662-4068-aa68-18419c872a7e",
+      "name": "Leer CLIENTES",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        256,
+        304
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleApi": {
+          "name": "Google Sheets (cuenta de servicio, solo lectura)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ID_DE_TU_SPREADSHEET",
+          "cachedResultName": "PM Intelligence - Database"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "2082464796",
+          "cachedResultName": "PROYECTOS"
+        },
+        "options": {
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      },
+      "id": "d4c5effe-0168-4ea5-8923-1bd16d6223e9",
+      "name": "Leer PROYECTOS",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        528,
+        304
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleApi": {
+          "name": "Google Sheets (cuenta de servicio, solo lectura)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// PM Intelligence · consultar_proyectos · lógica determinística de solo lectura (contrato v0.1)\nfunction consultarProyectos(input, clientesRaw, proyectosRaw, consultadoEn) {\n  const vacio = (v) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');\n  const txt = (v) => (vacio(v) ? null : String(v).trim());\n  const p = {\n    id_proy: txt(input.id_proy), id_cliente: txt(input.id_cliente), nombre_contiene: txt(input.nombre_contiene),\n    estado: txt(input.estado), responsable: txt(input.responsable), pais: txt(input.pais),\n  };\n  if (p.estado) p.estado = p.estado.toUpperCase();\n  if (p.pais) p.pais = p.pais.toUpperCase();\n  const eco = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== null));\n  const err = (estado, codigo, detalle) => ({ estado, parametros_aplicados: eco, total_registros: 0, proyectos: [], mensajes: [{ codigo, detalle: String(detalle).slice(0, 500) }] });\n\n  const clientes = clientesRaw.filter((c) => c && c.IdCliente);\n  const proyectos = proyectosRaw.filter((x) => x && x.IdProy);\n  if (!clientes.length || !proyectos.length) return err('ERROR_HERRAMIENTA', 'RESPUESTA_FUENTE_INVALIDA', 'La fuente no devolvió datos en CLIENTES o PROYECTOS.');\n\n  const pats = { id_proy: /^PRY-\\d{3}$/, id_cliente: /^CLI-\\d{3}$/, responsable: /^PM-SINT-\\d{2}$/, pais: /^[A-Z]{2}$/ };\n  for (const [k, re] of Object.entries(pats)) if (p[k] !== null && !re.test(p[k])) return err('ERROR_VALIDACION', 'PARAMETRO_INVALIDO', `Formato inválido en ${k}: ${p[k]}`);\n  if (p.estado && !['PLANIFICADO', 'EN_CURSO', 'SUSPENDIDO', 'CERRADO'].includes(p.estado)) return err('ERROR_VALIDACION', 'PARAMETRO_INVALIDO', `estado inválido: ${p.estado}`);\n  if (p.nombre_contiene && (p.nombre_contiene.length < 2 || p.nombre_contiene.length > 60)) return err('ERROR_VALIDACION', 'PARAMETRO_INVALIDO', 'nombre_contiene debe tener entre 2 y 60 caracteres.');\n  if (p.id_proy && p.nombre_contiene) return err('ERROR_VALIDACION', 'PARAMETROS_INCOMPATIBLES', 'id_proy y nombre_contiene son excluyentes.');\n  const proy = p.id_proy ? proyectos.find((x) => String(x.IdProy).trim() === p.id_proy) : null;\n  if (p.id_proy && !proy) return err('ERROR_VALIDACION', 'PROYECTO_NO_ENCONTRADO', `No existe el proyecto ${p.id_proy}.`);\n  if (p.id_cliente && !clientes.some((c) => String(c.IdCliente).trim() === p.id_cliente)) return err('ERROR_VALIDACION', 'CLIENTE_NO_ENCONTRADO', `No existe el cliente ${p.id_cliente}.`);\n  if (proy && p.id_cliente && String(proy.IdCliente).trim() !== p.id_cliente) return err('ERROR_VALIDACION', 'PARAMETROS_INCOMPATIBLES', `El proyecto ${p.id_proy} no pertenece al cliente ${p.id_cliente}.`);\n\n  const nombreCli = Object.fromEntries(clientes.map((c) => [String(c.IdCliente).trim(), String(c.Cliente)]));\n  const lista = proyectos.filter((x) => (!p.id_proy || String(x.IdProy).trim() === p.id_proy)\n    && (!p.id_cliente || String(x.IdCliente).trim() === p.id_cliente)\n    && (!p.nombre_contiene || String(x.Proyecto).toLowerCase().includes(p.nombre_contiene.toLowerCase()))\n    && (!p.estado || String(x.Estado).trim() === p.estado)\n    && (!p.responsable || String(x.Responsable).trim() === p.responsable)\n    && (!p.pais || String(x.Pais).trim() === p.pais))\n    .map((x) => ({\n      IdProy: String(x.IdProy).trim(), IdCliente: String(x.IdCliente).trim(), Cliente: nombreCli[String(x.IdCliente).trim()] || null,\n      Proyecto: String(x.Proyecto), Pais: String(x.Pais).trim(), Estado: String(x.Estado).trim(), Responsable: String(x.Responsable).trim(),\n      MargenObjetivoPct: Number(x.MargenObjetivoPct),\n    }))\n    .sort((a, b) => (a.IdProy < b.IdProy ? -1 : 1));\n\n  return {\n    estado: lista.length ? 'OK' : 'SIN_RESULTADOS', parametros_aplicados: eco, total_registros: lista.length, proyectos: lista, mensajes: [],\n    fuente: { sistema: 'Google Sheets', documento: 'PM Intelligence - Database', hojas: ['PROYECTOS', 'CLIENTES'], version_dataset: 'v0.1', consultado_en: consultadoEn },\n  };\n}\n\n// --- Envoltura n8n -------------------------------------------------------------\nlet respuesta;\ntry {\n  const leer = (n) => $(n).all().map((i) => i.json);\n  const errorFuente = ['Leer CLIENTES', 'Leer PROYECTOS'].find((n) => leer(n).some((r) => r && r.error));\n  respuesta = errorFuente\n    ? { estado: 'ERROR_HERRAMIENTA', parametros_aplicados: {}, total_registros: 0, proyectos: [], mensajes: [{ codigo: 'FUENTE_NO_DISPONIBLE', detalle: `No se pudo leer Google Sheets (${errorFuente}).` }] }\n    : consultarProyectos($('Entrada consultar_proyectos').first().json, leer('Leer CLIENTES'), leer('Leer PROYECTOS'), $now.setZone('America/Argentina/Buenos_Aires').toISO());\n} catch (e) {\n  respuesta = { estado: 'ERROR_HERRAMIENTA', parametros_aplicados: {}, total_registros: 0, proyectos: [], mensajes: [{ codigo: 'ERROR_INTERNO', detalle: String(e.message || e).slice(0, 500) }] };\n}\nreturn [{ json: respuesta }];\n"
+      },
+      "id": "b5a786fe-9381-43cb-955b-1e01b4c8134a",
+      "name": "Filtrar proyectos (determinístico)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## consultar_proyectos (PM Intelligence · U01)\nSubworkflow de solo lectura invocado por el AI Agent. Devuelve el maestro de proyectos con el nombre del cliente, estado, responsable y margen objetivo. No devuelve importes.",
+        "height": 224,
+        "width": 688,
+        "color": 4
+      },
+      "id": "fb2733ac-b831-4be0-8ebe-e6a3387df0f1",
+      "name": "Sticky Note 52ab2049",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        224,
+        208
+      ]
+    }
+  ],
+  "connections": {
+    "Entrada consultar_proyectos": {
+      "main": [
+        [
+          {
+            "node": "Leer CLIENTES",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer CLIENTES": {
+      "main": [
+        [
+          {
+            "node": "Leer PROYECTOS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer PROYECTOS": {
+      "main": [
+        [
+          {
+            "node": "Filtrar proyectos (determinístico)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "America/Argentina/Buenos_Aires",
+    "availableInMCP": true
+  },
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "nodeGroups": [],
+  "pinData": {}
+}
