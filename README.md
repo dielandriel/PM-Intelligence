@@ -1,3 +1,197 @@
+# PM Intelligence
+
+PM Intelligence es un sistema de agentes de IA, construido en n8n, que responde consultas de *Project & Account Management*: estado de la cartera de clientes y proyectos y sus resultados financieros. Se desarrolla de forma acumulativa durante el curso **AI Automation Avanzado** (Coderhouse, comisión 105820). Cada pre-entrega amplía la anterior. **Todos los datos de clientes, proyectos y contactos son sintéticos.**
+
+| Entrega | Qué incorpora | Archivo del workflow | Sección |
+|---|---|---|---|
+| **PE4** · Integraciones avanzadas | CRM (Zoho), correo (Gmail) y canal del equipo (Slack) con OAuth2, sobre el Manager con memoria del Módulo 3 | [`checkpoint4_diego_landriel.json`](checkpoint4_diego_landriel.json) | [Pre-entrega 4](#pre-entrega-4--integraciones-avanzadas-e-interconexión-de-sistemas) |
+| **PE1** · Agente autónomo básico | Agente con herramientas de consulta y observabilidad | [`checkpoint1_diego_landriel.json`](checkpoint1_diego_landriel.json) | [Pre-entrega 1](#pre-entrega-1-contenido-original) |
+
+Las pre-entregas 2 y 3 se presentaron como PDF en la plataforma, según su consigna.
+
+---
+
+## Pre-entrega 4 — Integraciones avanzadas e interconexión de sistemas
+
+**Workflow:** [`checkpoint4_diego_landriel.json`](checkpoint4_diego_landriel.json) (versión v3.2 del Manager U04), exportado desde n8n y **saneado** para publicarlo (ver [Seguridad del archivo publicado](#seguridad-del-archivo-publicado)).
+
+### Conexiones activas (Credentials)
+
+![Credentials de n8n con las 3 conexiones OAuth2 activas](evidencias/PE4_CREDENCIALES_N8N.png)
+
+Estado de conexión de cada credencial («Account connected» o «Connected as», indicador verde de n8n):
+
+![Diálogo de cada credencial con el estado de conexión](evidencias/PE4_CONEXIONES_OAUTH2.png)
+
+| Rol | Herramienta | Credencial en n8n | Autenticación | Operaciones del flujo | Permisos efectivos |
+|---|---|---|---|---|---|
+| CRM | **Zoho CRM** (edición Free, organización de prueba) | `PM_INTELLIGENCE_ZOHO_U04` | OAuth2 (cliente propio) | Contactos: leer (Look up) y crear o actualizar (upsert por email) | Se solicitó `ZohoCRM.modules.contacts.ALL`, pero el nodo nativo autoriza con su permiso amplio por defecto. **Desvío de mínimo privilegio aceptado solo para el entorno de prueba** (ver Limitaciones) |
+| Correo | **Gmail** (casilla dedicada al proyecto) | `PM_INTELLIGENCE_GMAIL_U04` | OAuth2 (app propia de Google Cloud) | Recibir correos (trigger), crear **borradores** y buscar borradores | Exactamente `gmail.readonly` y `gmail.compose` (verificado en la cuenta de Google). **Importante:** `gmail.compose` permite crear borradores **y también enviar** mensajes. La ausencia de envíos automáticos la garantiza la **configuración del workflow** (ningún nodo usa una operación de envío), no una restricción absoluta de la credencial |
+| Canal del equipo | **Slack** (espacio dedicado, plan gratuito, canal privado) | `PM_INTELLIGENCE_SLACK_U04` | OAuth2 (app propia) | Publicar un aviso en el canal | Solo `chat:write` (verificado en Slack: «1 ámbito») |
+
+### Cómo se cumplen los 9 pasos de la consigna
+
+| # | Requisito | Implementación (nombre del nodo) |
+|---|---|---|
+| 1 | Tres conectores nativos, uno por rol | Zoho CRM (`zohoCrm`), Gmail (`gmailTrigger` y `gmail`), Slack (`slack`) |
+| 2 | OAuth2, conexiones en verde | Las 3 credenciales son OAuth2 con app o cliente propio (captura de Credentials arriba) |
+| 3 | Mínimo privilegio | **Cumplimiento parcial.** Gmail: lectura y `gmail.compose` (borradores; el permiso también permitiría enviar, pero el workflow no tiene ninguna operación de envío). Slack: solo `chat:write`. Zoho: permisos efectivos amplios (ver Limitaciones) |
+| 4–5 | IF anti auto-reply tras el trigger | `IF anti auto-reply (¿respuesta automática?)`, conectado directamente a `Correo · Gmail Trigger (casilla PMI)`. Detecta Auto-reply, Out of office, Undeliverable y no-reply@, más variantes en español y cabeceras automáticas. **No se excluyen en general los asuntos «RE:» o «FW:»**: también son respuestas legítimas de clientes. El riesgo de bucle queda acotado porque el flujo no envía correos (solo crea borradores) y porque el IF filtra respuestas automáticas por asunto, remitente y cabeceras; no se afirma que el riesgo sea nulo |
+| 6 | Look up antes del Create (409) | `CRM · Look up: buscar contacto por email (antes del Create)` → `CRM · Evaluar resultado de la búsqueda` → `CRM · ¿Existe el contacto?`: si existe, `CRM · Preparar actualización (solo Description)`; si no, `CRM · Preparar alta (Create)`. Las dos ramas terminan en un único nodo de escritura `CRM · Create/Update contacto (escritura controlada)` (operación *upsert* por email de Zoho), con los datos que preparó cada rama. Si la búsqueda es ambigua o falla, no se escribe |
+| 7 | Create Draft (HITL), sin envío | `Gmail · Create Draft (HITL, sin envío)`. **El workflow no tiene ninguna operación de envío de correo**: también los escalamientos internos al supervisor se crean como borradores |
+| 8 | Set de limpieza antes de Slack (400) | `Slack · Set de limpieza del payload (evita 400)`, además de `Correo · Set de limpieza de entrada` y `CRM · Set de limpieza y validación (evita 400)` |
+| 9 | Prueba manual de cada nodo | Ver [Pruebas](#pruebas) |
+
+### Arquitectura
+
+```
+Gmail Trigger ─► IF anti auto-reply ─► un correo por ejecución ─► Set de limpieza ─► autorización determinística del remitente
+      │                                                                                        │ (lista cerrada; cliente y proyectos permitidos)
+      ▼                                                                                        ▼
+ (descarta respuestas automáticas)                                registro de operaciones (Data Table: no repetir acciones)
+                                                                                               │
+                         Manager del Módulo 3: memoria persistente ─► clasificador ─► Workers (Cartera / Finanzas)
+                                                                                               │
+                                                    compuerta determinística de acciones externas
+                               ┌───────────────────────────────┼───────────────────────────────┐
+                    CRM: Look up ─► crear/actualizar   Gmail: Create Draft (HITL)     Slack: Set de limpieza ─► aviso
+                    (sin reintento; reconciliación)    (sin reintento; reconciliación)   (sin reintento)
+                                                                                               │
+                                     resumen ─► escalamiento interno como borrador (si hace falta) ─► cierre del registro
+```
+
+- **Idempotencia:** cada correo y cada acción se registran en la Data Table `pmi_u04_acciones`. Una acción ya completada no se repite. Un registro «en curso» falla cerrado.
+- **Resultado desconocido:** nunca se reintenta. Primero se reconcilia buscando en el proveedor y, si no se confirma, se escala a una persona.
+- **Chat:** la entrada por chat del Módulo 3 sigue funcionando igual, sin acciones externas.
+- **Clasificador de intención:** el prompt está en el nodo `Clasificador semántico de intención` (tipo *Text Classifier*) de `checkpoint4_diego_landriel.json`: en `parameters.options.systemPromptTemplate` (instrucciones) y en `parameters.categories.categories[].description` (definición de CARTERA, FINANZAS, ESCALAMIENTO y FUERA_DE_ALCANCE). El modelo es el nodo `Gemini · Clasificador`. En la v3.2 se precisó la diferencia entre datos maestros (CARTERA) y desempeño financiero real frente al objetivo (FINANZAS) (ver Pruebas).
+
+Lienzo del Manager (vista general y vistas ampliadas de los nodos de la consigna):
+
+![Lienzo del Manager U04](evidencias/PE4_LIENZO_MANAGER_U04.png)
+
+Handoff del Manager a un Worker con los contratos `pmi.handoff` v1.1 y `pmi.worker_result` v1.1 (**reconstrucción visual** con datos reales de la ejecución 654, no es una captura de pantalla):
+
+![Evidencia del handoff](evidencias/PE4_HANDOFF.png)
+
+### Dependencias (para importar y ejecutar)
+El checkpoint **no está listo para ejecutar tal cual**. Depende de 4 workflows auxiliares, publicados en [`subworkflows/`](subworkflows), y de recursos que cada uno debe crear en su propia cuenta.
+
+| Archivo | Qué es | Llamado por | Credenciales que requiere |
+|---|---|---|---|
+| [`subworkflows/PMI_consultar_proyectos.json`](subworkflows/PMI_consultar_proyectos.json) | Subworkflow determinístico de la PE1 (cartera) | Workers Cartera y Finanzas | Google Sheets (cuenta de servicio, solo lectura) |
+| [`subworkflows/PMI_consultar_finanzas.json`](subworkflows/PMI_consultar_finanzas.json) | Subworkflow determinístico de la PE1 (finanzas) | Worker Finanzas | Google Sheets (cuenta de servicio, solo lectura) |
+| [`subworkflows/PMI_Worker_Cartera_U03.json`](subworkflows/PMI_Worker_Cartera_U03.json) | Worker especialista en cartera (Módulo 3) | Manager PE4 (`Delegar a Worker Cartera`) | Google Sheets de solo lectura y Gemini |
+| [`subworkflows/PMI_Worker_Finanzas_U03.json`](subworkflows/PMI_Worker_Finanzas_U03.json) | Worker especialista en finanzas (Módulo 3) | Manager PE4 (`Delegar a Worker Finanzas`) | Google Sheets de solo lectura y Gemini |
+| [`checkpoint4_diego_landriel.json`](checkpoint4_diego_landriel.json) | Manager de la PE4 | — | Gmail OAuth2, Zoho CRM OAuth2, Slack OAuth2, Google Sheets (cuenta de servicio con escritura **solo** en la hoja de memoria) y Gemini |
+
+Datos: la planilla del dataset sintético está en [`dataset/`](dataset) (ver la sección de la PE1).
+
+### Reproducción (orden de importación y reasignación de IDs)
+1. **Dataset:** subir `dataset/PM_Intelligence_Dataset_v0.1.xlsx` a Google Sheets y anotar su ID.
+2. **Subworkflows de la PE1:** importar `PMI_consultar_proyectos.json` y `PMI_consultar_finanzas.json`. Reemplazar `ID_DE_TU_SPREADSHEET` por el ID de la planilla, volver a elegir las pestañas, asignar la credencial de Sheets de solo lectura y **publicarlos**: los agentes solo invocan subworkflows publicados. Anotar sus IDs.
+3. **Workers del Módulo 3:** importar `PMI_Worker_Cartera_U03.json` y `PMI_Worker_Finanzas_U03.json`.
+   - Reemplazar `ID_DE_TU_SPREADSHEET` (herramienta `consultar_clientes`) y volver a elegir la pestaña.
+   - Reemplazar `CONFIGURAR_ID_SUBWORKFLOW_CONSULTAR_PROYECTOS` y `CONFIGURAR_ID_SUBWORKFLOW_CONSULTAR_FINANZAS` por los IDs del paso 2.
+   - Asignar las credenciales donde dice `CONFIGURAR_CREDENCIAL_n` (Sheets de solo lectura y Gemini).
+   - Anotar los IDs de ambos Workers.
+4. **Recursos de la PE4:**
+   - Una hoja de memoria con los encabezados `Session_ID, Nombre del usuario, Fecha de actualización, Resumen consolidado, Estado del caso, Datos clave`.
+   - La Data Table de operaciones (esquema abajo).
+   - Un canal privado de Slack.
+   - Las 3 credenciales OAuth2 con permisos mínimos.
+5. **Manager:** importar `checkpoint4_diego_landriel.json` y reemplazar:
+   - `CONFIGURAR_ID_WORKER_CARTERA` y `CONFIGURAR_ID_WORKER_FINANZAS` por los IDs del paso 3;
+   - `CONFIGURAR_ID_HOJA_MEMORIA_U04` y `CONFIGURAR_GID_HOJA_MEMORIA` por el ID y la pestaña de la hoja de memoria;
+   - `CONFIGURAR_ID_DATA_TABLE_ACCIONES` por el ID de la Data Table;
+   - `CONFIGURAR_ID_CANAL_SLACK` por el ID del canal;
+   - las direcciones `correoN@ejemplo.invalid` de «Correo · Configuración no secreta» (remitentes autorizados) y de los 4 borradores internos (destinatario de revisión).
+   - Asignar las credenciales en cada nodo. Al importar, n8n asigna automáticamente una credencial existente del mismo tipo: **revisar cada nodo** antes de ejecutar.
+6. Mantener el Manager **sin publicar** y probar con *Execute workflow*, enviando correos sintéticos desde los remitentes configurados.
+
+### Esquema de la Data Table de operaciones (`pmi_u04_acciones`)
+| Columna | Tipo | Función |
+|---|---|---|
+| `op_id` | string | **Identificador lógico** de la operación: `<message_id de Gmail>:<accion>`. Clave de consulta y de upsert |
+| `message_id` | string | ID del correo en Gmail; agrupa las operaciones de un mismo correo |
+| `accion` | string | `recepcion`, `crm`, `borrador` o `slack` |
+| `estado` | string | `EN_CURSO`, `COMPLETADA`, `OMITIDA`, `FALLIDA` o `DESCONOCIDA` |
+| `intento` | number | Número de intento (se incrementa en cada reproceso) |
+| `ref_externa` | string | Referencia en el proveedor (ID del contacto, del borrador o `ts` de Slack), hasta 120 caracteres |
+| `codigo` | string | Resultado o motivo (`CREADO`, `ACTUALIZADO`, `PUBLICADO`, `LOTE_MULTIPLE`, `BUSQUEDA_AMBIGUA`…), hasta 60 caracteres |
+| `detalle` | string | Detalle sin datos personales, hasta 400 caracteres |
+| `correlation_id` | string | Referencia de la ejecución (`PMI-<ejecución>-<tiempo>`), para trazabilidad |
+| `actualizado_en` | string | Fecha y hora ISO de la última actualización |
+
+n8n agrega `id`, `createdAt` y `updatedAt`. **Limitaciones:**
+- La unicidad de `op_id` la garantiza el flujo (consulta antes de escribir y upsert por `op_id`), **no** una restricción de la base: la Data Table no ofrece claves únicas.
+- No hay exclusión mutua: dos ejecuciones simultáneas del mismo correo podrían competir. Las pruebas se hicieron de forma secuencial.
+- Un registro `EN_CURSO` bloquea el reproceso automático de esa acción hasta revisarlo.
+
+### Pruebas
+Pruebas manuales hechas el 10-dic-2026 sobre el workflow real (sin publicar), con correos sintéticos entre cuentas de prueba:
+- **Reales:** 18 escenarios por correo y por chat:
+  - remitente autorizado de 2 clientes (incluido un alias como remitente diferenciado);
+  - remitente no autorizado;
+  - proyecto de otro cliente;
+  - respuesta automática;
+  - correo reprocesado;
+  - cuerpo fuera de límites;
+  - consulta ambigua, prohibida y fuera de alcance;
+  - memoria hasta el resumen del 6.º intercambio.
+- **Mixtas:** 11 escenarios con datos fijados temporalmente, para las ramas de error:
+  - lote con varios correos;
+  - registro ilegible;
+  - estados previos (sin repetir escrituras);
+  - errores reales de Slack, Zoho y Gmail;
+  - reconciliación;
+  - falla del Worker.
+- **Cobertura:** 130 de 132 nodos funcionales ejecutados en n8n. Los 2 restantes son salidas de error heredadas del Módulo 3 que no pueden provocarse sin modificar los Workers; tienen cobertura local.
+- **Sin envíos:** la carpeta Enviados de la casilla quedó vacía. Todas las respuestas y avisos internos quedaron como borradores.
+- **Contratos heredados del Módulo 3:** `pmi.handoff` v1.1 y `pmi.worker_result` v1.1 funcionan sin cambios con la entrada por correo: respuestas válidas de los dos Workers (Cartera y Finanzas) y rama de error del validador ejercitada en ejecuciones reales.
+- **Corrección del clasificador (v3.2, 10-dic):** la consulta «¿Qué proyectos están por debajo de su margen objetivo?» se enviaba al Worker de Cartera, que no tiene datos financieros, y terminaba en escalamiento sin respuesta. Se corrigió solo la definición de las categorías del clasificador. Pruebas por chat después del cambio:
+  - la consulta va a FINANZAS y responde con las cifras del dataset: PRY-002, PRY-004, PRY-007, PRY-008 y PRY-010 por debajo del objetivo; PRY-003 aparece en la tabla marcado como **no calculable** (ventas = 0) y no se cuenta entre los 5;
+  - margen objetivo de PRY-001 → CARTERA (30 %); margen real → FINANZAS (41,0191 %); desvío → FINANZAS (+11,0191 p. p.); proyectos que superan el objetivo → PRY-001, 005, 006 y 009; margen no calculable → PRY-003; responsable → CARTERA (PM-SINT-01);
+  - sin regresiones en ESCALAMIENTO (pedido de modificar datos) ni en FUERA_DE_ALCANCE.
+
+Resumen público de resultados: [`docs/PE4_RESUMEN_PRUEBAS.md`](docs/PE4_RESUMEN_PRUEBAS.md).
+
+### Evidencias
+- [`evidencias/PE4_CREDENCIALES_N8N.png`](evidencias/PE4_CREDENCIALES_N8N.png): las 3 conexiones activas.
+- [`evidencias/PE4_CONEXIONES_OAUTH2.png`](evidencias/PE4_CONEXIONES_OAUTH2.png): estado «conectada» de cada credencial OAuth2.
+- [`evidencias/PE4_LIENZO_MANAGER_U04.png`](evidencias/PE4_LIENZO_MANAGER_U04.png): lienzo del Manager U04.
+- [`evidencias/PE4_HANDOFF.png`](evidencias/PE4_HANDOFF.png): reconstrucción visual del handoff Manager → Worker (ejecución 654).
+- [`docs/PE4_RESUMEN_PRUEBAS.md`](docs/PE4_RESUMEN_PRUEBAS.md): escenarios, tipo de prueba y resultado.
+
+### Seguridad del archivo publicado
+El JSON publicado se generó con un script de saneamiento verificado: misma estructura que el original (huella de nodos y conexiones idéntica). **Por qué se sanea:** el export completo de n8n incluye identificadores de la instancia, de las credenciales, de la hoja, de la Data Table, del canal y de los Workers, además de direcciones de correo reales. Publicarlos no aporta a la evaluación y expone datos del entorno. El archivo saneado se importa sin errores; al importarlo hay que reasignar esos valores (ver Reproducción).
+- **Sin datos fijados** (`pinData`) y **sin** tokens, secretos ni claves.
+- **Sin** direcciones de correo reales: se reemplazaron por `@ejemplo.invalid`.
+- **Sin** identificadores de credenciales, webhooks, canal, hoja, Data Table, Workers ni de la instancia de n8n.
+- Workflow **inactivo**.
+
+### Limitaciones
+- **La autorización del remitente no es autenticación ni autorización empresarial.**
+  - El control determinístico autoriza por la **dirección** del remitente (lista cerrada) y bloquea identificadores `CLI-nnn` / `PRY-nnn` de otros clientes, además de algunas expresiones de alcance global.
+  - **No** detecta nombres de otros clientes o proyectos sin identificador, pedidos agregados con otras palabras ni instrucciones inyectadas sin identificadores (pruebas locales H-126).
+  - Los Workers no reciben el cliente del remitente, así que esas consultas pueden obtener datos de otras cuentas **internamente**: quedan en la memoria y en el historial de ejecuciones.
+  - **Nada de eso sale del sistema:** el borrador usa una plantilla fija sin texto del Worker, el aviso de Slack solo lleva campos permitidos y en el CRM solo se escribe el contacto del propio remitente.
+  - Por eso el sistema opera únicamente con datos sintéticos y sin publicar. Mejora propuesta para el proyecto final: autorización a nivel de herramienta (el cliente autorizado viaja como parámetro obligatorio y los subworkflows filtran por él).
+- **`gmail.compose`:** el permiso permite enviar correos. El workflow no lo hace porque no tiene ninguna operación de envío, y eso se verifica en cada prueba de regresión.
+- **Zoho — mínimo privilegio no cumplido plenamente:** el nodo nativo de n8n autoriza con permisos amplios del CRM aunque la credencial pida solo Contactos. Se verificó con una prueba negativa. Se acepta **solo** en una organización de prueba con datos sintéticos. La alternativa evaluada para el proyecto final es una credencial OAuth2 restringida con nodos HTTP Request.
+- **Contratos nuevos sin versión explícita:** la entrada por correo y el registro de acciones externas se validan de forma determinística (Set de limpieza, validación de longitud y Data Table con esquema fijo), pero no llevan un campo de versión de contrato como `pmi.handoff`. Queda como desvío documentado.
+- **Consultas de estado general:** «¿Cómo viene el proyecto PRY-001?» ahora se clasifica como FINANZAS (antes CARTERA) y responde con el desempeño financiero real. La respuesta es correcta, pero el criterio de ruteo para este tipo de consultas abiertas depende del modelo.
+- **Clasificación de consultas ambiguas:** depende del modelo de lenguaje. Una consulta ambigua por correo puede terminar en aclaración o en escalamiento. Ambos caminos son seguros: no hay escritura comercial ni se exponen datos.
+- **Búsqueda en Zoho:** el nodo no busca por email, así que se leen los contactos y se filtra. Es adecuado para un CRM de prueba, pero no escala.
+- **Prueba de regresión:** 2 de 132 nodos (salidas de error del Módulo 3) se cubrieron solo localmente.
+- La prueba gratuita de funciones Pro de Slack y la evaluación de Zoho no se usan: el flujo funciona con los planes gratuitos.
+
+---
+
+<a id="pre-entrega-1-contenido-original"></a>
+## Pre-entrega 1 (contenido original)
+
+> El contenido que sigue es el README original de la Pre-entrega 1, **sin modificaciones**.
+
 # PM Intelligence · Agente autónomo de Project & Account Management
 
 **Pre-entrega 1 — AI Automation Avanzado (Coderhouse), Módulo 1.** Agente autónomo en n8n que responde consultas sobre clientes, proyectos y resultados financieros de una cartera de proyectos de telecomunicaciones e IT. Usa un AI Agent en modo Tools Agent, tres herramientas de solo lectura, cálculos financieros determinísticos y un log de observabilidad por Gmail.
